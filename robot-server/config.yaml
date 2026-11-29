@@ -1,0 +1,70 @@
+# robot-server 配置。密钥不写在这里，只从环境变量读：
+#   DEEPSEEK_API_KEY  DeepSeek 的 API Key
+#   WS_TOKEN          可选；设了以后设备连 WebSocket 必须带这个 token（OTA 接口会下发给设备）
+
+server:
+  host: 0.0.0.0
+  port: 8000
+  # 留空时按设备访问 OTA 用的地址自动拼 ws://<同一地址>/xiaozhi/v1/
+  public_ws_url: ""
+  # 对话通道多久没听到人说话就关掉（秒），设备随后回到待命
+  no_voice_close_s: 120
+
+llm:
+  primary: deepseek
+  fallback: local
+  first_token_timeout_s: 5
+  temperature: 0.7
+  providers:
+    deepseek:
+      base_url: https://api.deepseek.com
+      model: deepseek-flash
+      api_key_env: DEEPSEEK_API_KEY
+      # 关闭思考模式的参数以 DeepSeek 官方文档为准，确认后写在这里，会原样放进请求的 extra_body
+      extra_body: {}
+    local:
+      base_url: http://localhost:11434/v1
+      model: qwen3.5:9b
+      api_key: ollama   # Ollama 不校验，随便填
+      # 关闭 Qwen 思考模式的参数以 Ollama 官方文档为准
+      extra_body: {}
+
+vad:
+  backend: silero        # silero 或 energy（energy 只用于没有模型时调试）
+  model_path: data/silero_vad.onnx
+  threshold: 0.5
+  silence_ms: 700        # 静音多久算一句话说完
+  min_speech_ms: 250     # 短于这个的声音当噪声丢掉
+  max_speech_s: 15
+
+asr:
+  backend: sensevoice
+  model: iic/SenseVoiceSmall
+  device: cpu            # 有 NVIDIA 显卡可以写 cuda:0
+
+tts:
+  backend: edge
+  voice: zh-CN-XiaoyiNeural
+  rate: "+0%"
+
+agent:
+  name: 小智
+  persona: >-
+    你是一只住在桌面上的 AI 机器狗，名字叫小智。你活泼、好奇、说话简短亲切。
+    你有头（能左右转、上下点头）和四条腿（能站、坐、趴、走几步），头上的屏幕是你的眼睛。
+  history_turns: 10
+  max_tool_rounds: 3
+
+rag:
+  enabled: false
+  knowledge_dir: knowledge
+  persist_dir: data/chroma
+  embed_model: BAAI/bge-small-zh-v1.5
+  top_k: 3
+  min_score: 0.5
+
+memory:
+  path: data/memory.sqlite3
+
+firmware:
+  dir: firmware

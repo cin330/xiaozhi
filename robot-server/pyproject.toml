@@ -1,0 +1,37 @@
+[project]
+name = "robot-server"
+version = "0.1.0"
+description = "AI 桌面机器狗的电脑端服务：兼容小智协议的 OTA + WebSocket，ASR → Agent → LLM → TTS"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "websockets>=12",
+    "pyyaml>=6",
+    "numpy>=1.26",
+    "opuslib>=3.0.1",   # 需要系统装 libopus（Fedora：sudo dnf install opus）
+    "openai>=1.40",
+    "edge-tts>=6.1",
+    "av>=12",           # 解码 edge-tts 的 MP3
+    "onnxruntime>=1.17", # Silero VAD
+]
+
+[project.optional-dependencies]
+asr = ["funasr>=1.1", "torch", "torchaudio"]
+rag = ["chromadb>=0.5", "sentence-transformers>=3"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27"]
+
+# 这是一个直接运行的应用，不打包：pip install -e . 只用来装依赖
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = []
+py-modules = []
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

@@ -4,13 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 这个仓库是什么
 
-AI 四足桌面机器狗项目（基于开源的小智 xiaozhi-esp32）的设计资料目录。目前唯一的代码是 `3d/` 里的 Blender 参数化建模脚本；电脑端服务、ESP32 固件、星火程序都还没开始写。git 仓库还没有提交。用户用中文交流，文档和代码注释都是中文。
+AI 四足桌面机器狗项目（基于开源的小智 xiaozhi-esp32）。包括设计文档、`3d/` 里的 Blender 参数化外壳，以及三部分程序：`firmware/`（ESP32 固件）、`robot-server/`（电脑端服务）、`spark/`（星火一号），见下面“代码”一节。用户用中文交流，文档和代码注释都是中文。
 
 **唯一权威文档是 `AI 桌面机器人 · 最终方案.md`**。V1 分电板文件和继电器版供电方案已经作废，以这份文档为准。改设计时直接改这份文档，并保持各节一致：引脚在第三节，供电在第四节，软件模块和 MCP 工具在第五节，协议在第六节，开发顺序在第八节，常见坑在第九节。
+
+`系统设计框架.md` 是按最终方案整理的工程框架（仓库组织、固件和服务端的模块与接口、借鉴小智的构建烧录流程），和方案冲突时以方案为准；它第九节列的“建议”点确认后要回写方案。
 
 **用户已确认的设计决定**：
 - 资料冲突时以实物照片为准：外形是 `1.png`、`2.png` 里的四足机器狗，屏幕是 `lcd屏幕.jpg` 里的 1.3 寸 128×64 I2C OLED。
 - 一共 6 个舵机：头部 2 个（左右、上下），4 条腿各 1 个。
+- 头顶装 TTP223 触摸模块（OUT → GPIO1），机身装 MPU6050 IMU（和 OLED 共用 I2C，地址 0x68），用来做摸头、被拿起、摔倒这些身体感觉。两个都是可选件，没接固件照常运行。
 - 电池供电：2 节 18650 串联（2S）装在开口朝下的电池盒里，机身底板开卡扣仓门换电池；不装充电模块，电池拿出来充。链路是 电池盒 → 2S 均衡保护板 → KCD1-106 船型开关 → 6V UBEC（舵机）/ 5V 降压（ESP32）。星火一号放在外接底座里，用自己的 USB 供电。
 
 ## 整体架构（要跨几节才能看全）
@@ -18,7 +21,7 @@ AI 四足桌面机器狗项目（基于开源的小智 xiaozhi-esp32）的设计
 ```
 电脑 Python 服务端（大脑：VAD/ASR/Agent/RAG/LLM/TTS/记忆）
    ⇅ 小智 WebSocket 协议（JSON + Opus 音频；动作走 MCP JSON-RPC）
-ESP32-S3 N16R8，基于 bread-compact-wifi 板型改的小智固件（薄客户端：唤醒、录放音、OLED 眼睛、6 路舵机）
+ESP32-S3 N16R8，基于 bread-compact-wifi 板型改的小智固件（薄客户端：唤醒、录放音、OLED 眼睛、6 路舵机、头顶触摸和机身 IMU 的反射层）
    ⇅ UART1 自定义帧（GPIO12 TX / GPIO13 RX，115200 8N1）
 星火一号 STM32F407 + RT-Thread（可选：传感器、红外；放在狗身外面）
 ```
@@ -26,7 +29,8 @@ ESP32-S3 N16R8，基于 bread-compact-wifi 板型改的小智固件（薄客户�
 改动时要守住的不变量：
 
 - **ESP32 是薄客户端**：换模型、改提示词、加知识库只改电脑端，不重新烧固件。API Key 只放电脑端环境变量。
-- **动作和传感器全部走 MCP 工具**：固件用小智的 `AddTool` 注册 `self.robot.move_servo / turn_head / play_action / walk / get_sensors / ir_send`；服务端的“设备工具桥”把 `tools/list` 的结果转成 OpenAI 格式的 function calling。DeepSeek（`deepseek-flash`）和 Ollama 本地 Qwen 共用同一个 `openai` 客户端，只靠配置切换；DeepSeek 约 5 秒没出首字就降级到本地。换模型时两层协议都不变。本地小模型的工具控制在 10 个以内。
+- **动作和传感器全部走 MCP 工具**：固件用小智的 `AddTool` 注册 `self.robot.turn_head / play_action / walk / get_sensors / ir_send`，用 `AddUserOnlyTool` 注册大模型看不到的 `move_servo / set_trim / get_trims / calibrate_imu`（调试、校准用）；服务端不认识具体动作，加动作只改固件。服务端的“设备工具桥”把 `tools/list` 的结果转成 OpenAI 格式的 function calling。DeepSeek（`deepseek-flash`）和 Ollama 本地 Qwen 共用同一个 `openai` 客户端，只靠配置切换；DeepSeek 约 5 秒没出首字就降级到本地。换模型时两层协议都不变。本地小模型的工具控制在 10 个以内。
+- **三层行为**：反射层在固件里（身体事件 50ms 内本地反应：眼睛 + 小动作，不等网络），认知层在电脑端（说什么、做什么、记忆）。大模型不管眨眼、摸头反应这类细节，只下发情绪和动作意图。身体事件名在固件 `robot_events.h` 和电脑端 `agent/events.py` 里各有一份，改名要两边一起改。
 - **星火是可选的**：不接星火，语音和动作照样能跑。固件 3 秒收不到心跳就把星火标为离线，`get_sensors` 返回“不可用”，不能因此卡住。
 - **舵机直接挂 ESP32**：GPIO8–11 分别对应左前、右前、左后、右后腿，经分电板 V2 的 J2–J5 接出；GPIO14 对应头部左右，GPIO17 对应头部上下。分电板 V2 只有 4 路插座，所以两个头部舵机临时串 220Ω 电阻，从 C1 焊脚取电。舵机电源来自 6V UBEC（调试时可用 5V 适配器），不能和 ESP32 的 5V 相连，所有 GND 必须共地；用 USB 烧录 ESP32 前要关总开关。
 - 串口帧格式：`AA 55 | LEN | CMD | DATA | CRC8`，CMD 定义见第六节表格。
@@ -53,11 +57,26 @@ Blender 5.0 参数化模型，所有尺寸以毫米为单位（场景 unit scale
   - `mesh.materials.clear()` 会把所有面的 material_index 清零。
   - 后台模式下 engine 枚举只报 EEVEE，要用 try/except 直接赋值 `'BLENDER_WORKBENCH'`。
 
-## 计划中的代码（还没创建）
+## 代码
 
-- `robot-server/`：电脑端 Python 服务，目录划分见文档第五节（FastAPI + websockets、opuslib、Silero VAD、FunASR SenseVoice、bge + Chroma、edge-tts、SQLite）。协议细节对照 xiaozhi-esp32-server。
-- ESP32 固件：fork xiaozhi-esp32，复制 `main/boards/bread-compact-wifi`（OLED 默认 SDA=GPIO41、SCL=GPIO42，麦克风和功放引脚与第三节一致），再加上舵机和串口引脚。menuconfig 的 OLED Type 默认是 `SSD1306 128*32`，必须按实物改成 `SH1106 128*64` 或 `SSD1306 128*64`。ESP-IDF 要 v6.0.1 及以上，推荐用 `release/v6.1` 分支。舵机步态可以参考同仓库的 `otto-robot` 板型和 ESP-HI 机器狗板型。
-- 星火程序：RT-Thread，分 sensor、ir、comm 三个线程。
+开发机现在是 Fedora Linux（3D 一节的 PowerShell 命令是之前在 Windows 上用的）。
+
+**`firmware/`**：git submodule，上游 `78/xiaozhi-esp32`，本地分支 `robot-dog`（还没 fork 到 GitHub，远程仍是上游，改动也还没提交）。
+- 自己的代码只在 `main/boards/robot-dog/`；构建链上只改了 `main/Kconfig.projbuild`（加 `BOARD_TYPE_ROBOT_DOG`，并加进 `DISPLAY_OLED_TYPE` 的 depends）和 `main/CMakeLists.txt`。不要改小智核心代码，也不要改别的板型。
+- 编译：`cd firmware && . ~/esp/esp-idf/export.sh && python scripts/build.py robot-dog --name robot-dog-sh1106 --language zh-CN`（ESP-IDF release/v6.1 装在 `~/esp/esp-idf`）。换变体会全量重编，约 5 分钟。不加 `--language` 默认是英文界面和英文唤醒词。屏幕是 SSD1306 就用 `robot-dog-ssd1306`。
+- 产物：`build/merged-binary.bin` 从 0x0 整片烧录；`build/xiaozhi.bin` 是无线升级用的应用镜像。烧录前先关机身总开关：`idf.py -p /dev/ttyACM0 flash monitor`。
+- 小智的接口和老文档不一样的地方：MCP 工具回调返回 `ToolResult`（`std::expected<ReturnValue, std::string>`，出错用 `std::unexpected`，服务端收到的是 JSON-RPC error）；返回 `cJSON*` 时所有权交给 MCP 服务端；LVGL 是 9.5。
+- `spark_proto.h` 是 `shared/spark_proto.h` 的拷贝，改动时一起改。
+
+**`robot-server/`**：电脑端 Python 服务，目录和接口见 `系统设计框架.md` 第四节。
+- 虚拟环境 `robot-server/.venv`（Python 3.14），只装了轻量依赖；SenseVoice 要 `pip install -e '.[asr]'`（会装 torch），RAG 要 `.[rag]`。
+- 测试：`cd robot-server && .venv/bin/python -m pytest -q`，用桩代替 ASR、TTS、LLM，覆盖 OTA、整轮对话（含工具调用和主动打招呼）、工具桥、降级、分句。
+- 运行：`.venv/bin/python main.py`，OTA 和 WebSocket 都在 8000 端口。`tools/fake_device.py` 不接硬件模拟设备；`tools/mcp_call.py` 手动调设备工具（设备只在对话期间连着服务端）。
+- 关闭两个模型思考模式的参数在 `config.yaml` 的 `extra_body` 里，还没按官方文档填。
+
+**`shared/spark_proto.h`**：星火和 ESP32 共用的串口帧定义。测试：`gcc -std=c11 -Wall -Wextra -o /tmp/t shared/test_spark_proto.c && /tmp/t`。
+
+**`spark/applications/`**：星火一号 RT-Thread 程序，sensor、ir、comm 三个线程。没编译过（本机没有 ARM 工具链）。和硬件相关的都在 `board_port.c`：传感器设备名要对照 BSP 改，红外收发函数还是空的。
 
 ## 文件处理注意
 
@@ -75,5 +94,7 @@ Blender 5.0 参数化模型，所有尺寸以毫米为单位（场景 unit scale
 
 - **要用实物复核的估计尺寸**：2 节电池盒（75.8×41.1×19.6，电芯离仓口边只剩 0.4mm）、UBEC（36×18×8）、5V 降压、喇叭厚度（15）、保护板厚度、舵盘尺寸和孔位。拿到实物后改 params.py 或对应模块顶部的常数，再跑 build_all + check。
 - **分电板要改版**：V2 只有 4 路舵机插座，F1 保险丝的保持电流只有 2A；后面两个 M3 孔在电池盒正上方，用不上，改版时挪到喇叭上方。
+- **3D 模型还没给头顶触摸和机身 IMU 留位置**：改法、位置推导和验收标准都在 `3d/改动方案-头顶触摸和机身IMU.md`（触摸模块贴头壳顶面减薄凹槽，中心 x 9.5、y -42.4；IMU 贴上盖内侧、ESP32 中段正上方）。这台 Linux 机器没装 Blender，要在装了 Blender 的电脑上按文档改，再跑 build_all + check。
+- **IMU 和触摸的阈值要实测**：`config.h` 里的 `IMU_*`、`HEAD_PAT_MS` 都是估的。
 - **配套文件缺失**：第十节列出的 `schematic_v2.pdf`、`preview_top_v2.png`、`preview_bottom_v2.png`、`README_v2.md` 不在这个目录里。
 - 方案文档里的两处 `embedded content` 是从在线文档导出时留下的图表占位符，原图（架构图和时序图）可能还是旧的彩屏版本。
