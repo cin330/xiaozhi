@@ -1,0 +1,962 @@
+<title>小智机器狗模型</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* 布局：工程查看器。桌面左边大视口（制图膜底色 + 10 mm 地面网格），右边窄控制面板；手机视口在上、面板在下。 */
+:root {
+  --paper: #ecf0f2;        /* 页面底色：偏冷的制图膜灰 */
+  --panel: #f7f9fa;
+  --raise: #e2e7ea;        /* 按钮、轨道 */
+  --rule: #c7d0d5;         /* 分隔线、边框 */
+  --ink: #172026;
+  --ink-2: #4f5d67;
+  --ink-3: #7a8892;
+  --accent: #b45309;       /* 量具琥珀：选中、焦点、当前动作 */
+  --accent-strong: #8a3f05;
+  --accent-soft: #f7e7d3;
+  --stage: #dde3e7;        /* 3D 视口底色 */
+  --grid-minor: #c9d1d6;
+  --grid-major: #a3afb7;
+  --hud-bg: rgba(247, 249, 250, 0.88);
+  --danger: #b42318;
+  --danger-soft: #fbe4e1;
+  --shadow-alpha: 0.2;
+
+  --font-display: "Space Grotesk", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-body: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, "Noto Sans SC", "Microsoft YaHei", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #12171a; --panel: #192024; --raise: #232b30; --rule: #333d44;
+    --ink: #e3e8eb; --ink-2: #a2aeb6; --ink-3: #75838c;
+    --accent: #f0a23b; --accent-strong: #f6bd6c; --accent-soft: #3a2a14;
+    --stage: #1c2327; --grid-minor: #283136; --grid-major: #3d4950;
+    --hud-bg: rgba(25, 32, 36, 0.88); --danger: #f2877b; --danger-soft: #3b1d1a;
+    --shadow-alpha: 0.45;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #12171a; --panel: #192024; --raise: #232b30; --rule: #333d44;
+  --ink: #e3e8eb; --ink-2: #a2aeb6; --ink-3: #75838c;
+  --accent: #f0a23b; --accent-strong: #f6bd6c; --accent-soft: #3a2a14;
+  --stage: #1c2327; --grid-minor: #283136; --grid-major: #3d4950;
+  --hud-bg: rgba(25, 32, 36, 0.88); --danger: #f2877b; --danger-soft: #3b1d1a;
+  --shadow-alpha: 0.45;
+  color-scheme: dark;
+}
+
+html { box-sizing: border-box; height: 100%; }
+*, *::before, *::after { box-sizing: inherit; }
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px/1.5 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+.app {
+  height: 100%;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 316px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px 14px;
+}
+
+/* 顶栏 */
+.bar { grid-column: 1 / -1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; min-width: 0; }
+.bar h1 { margin: 0; font: 600 15px/1.3 var(--font-display); letter-spacing: 0.01em; }
+.bar h1 span { font-weight: 500; color: var(--ink-2); margin-left: 6px; }
+.status { margin: 0; font-size: 12.5px; color: var(--ink-2); min-width: 0; }
+.status.warn { color: var(--accent-strong); }
+.status.error { color: var(--danger); }
+
+/* 视口 */
+.viewport {
+  position: relative; min-width: 0; min-height: 0;
+  background: var(--stage);
+  border: 1px solid var(--rule); border-radius: 4px;
+  overflow: hidden;
+}
+.viewport canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+.hud {
+  position: absolute; z-index: 2;
+  background: var(--hud-bg); border: 1px solid var(--rule); border-radius: 3px;
+  padding: 6px 9px; font-size: 12px; line-height: 1.4; color: var(--ink-2);
+  pointer-events: none; max-width: calc(100% - 20px);
+}
+.hud-dims { top: 10px; left: 10px; }
+.hud-dims .lbl { display: block; font-size: 11px; color: var(--ink-3); }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+.hud-dims .num { font-size: 13px; font-weight: 500; }
+.hud-pick { bottom: 10px; left: 10px; border-color: var(--accent); max-width: min(56%, 22em); }
+.hud-pick b { display: block; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.hud-scale { bottom: 10px; right: 10px; text-align: right; max-width: 40%; }
+.overlay {
+  position: absolute; inset: 0; z-index: 3;
+  display: grid; place-items: center; padding: 20px;
+  background: var(--stage);
+}
+.overlay .msg { max-width: 34em; text-align: center; color: var(--ink-2); }
+.overlay .msg strong { display: block; font: 600 15px/1.4 var(--font-display); color: var(--ink); margin-bottom: 6px; }
+.overlay.error .msg { background: var(--danger-soft); border: 1px solid var(--danger); border-radius: 4px; padding: 14px 16px; text-align: left; color: var(--ink); }
+.overlay.error .msg strong { color: var(--danger); }
+.overlay code { font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; }
+
+/* 面板 */
+.panel {
+  min-width: 0; min-height: 0; overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--rule); border-radius: 4px;
+}
+.sec { padding: 12px 14px 14px; display: grid; gap: 10px; }
+.sec + .sec { border-top: 1px solid var(--rule); }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sec h2 { margin: 0; font: 600 13px/1.3 var(--font-display); letter-spacing: 0.04em; color: var(--ink); }
+.sec-head .aside { font-size: 12px; color: var(--ink-3); }
+.note { margin: 0; font-size: 12px; color: var(--ink-3); line-height: 1.5; }
+
+.joint { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) 4.4em; align-items: center; gap: 8px; }
+.joint label { font-size: 13px; color: var(--ink); }
+.joint output { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--ink); }
+.joint.missing label, .joint.missing output { color: var(--ink-3); }
+.joint.missing output { font-family: var(--font-body); font-size: 12px; }
+input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); min-width: 0; }
+input[type="range"]:disabled { opacity: 0.4; }
+
+.actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.btn {
+  font: 500 13px/1.2 var(--font-body); color: var(--ink);
+  background: var(--raise); border: 1px solid var(--rule); border-radius: 3px;
+  padding: 8px 6px; cursor: pointer; min-width: 0;
+}
+.btn:hover:not(:disabled) { border-color: var(--ink-3); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); }
+.link-btn {
+  font: 500 12px/1.2 var(--font-body); color: var(--accent-strong);
+  background: none; border: 0; padding: 2px 0; cursor: pointer;
+}
+.link-btn:disabled { color: var(--ink-3); cursor: default; }
+
+.check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; cursor: pointer; }
+.check input { margin: 3px 0 0; accent-color: var(--accent); flex: none; }
+.check small { display: block; font-size: 11.5px; color: var(--ink-3); }
+.check:has(input:disabled) { color: var(--ink-3); cursor: default; }
+.slider-row { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) 4.4em; align-items: center; gap: 8px; font-size: 13px; }
+.slider-row output { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12.5px; }
+
+select {
+  width: 100%; font: 13px/1.3 var(--font-body); color: var(--ink);
+  background: var(--raise); border: 1px solid var(--rule); border-radius: 3px; padding: 7px 8px;
+}
+.facts { margin: 0; display: grid; grid-template-columns: 4.6em minmax(0, 1fr); gap: 4px 8px; font-size: 13px; }
+.facts dt { color: var(--ink-3); }
+.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="range"]:focus-visible { outline-offset: 4px; }
+
+@media (max-width: 760px) {
+  html, body { height: auto; }
+  .app { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .viewport { height: 55vh; min-height: 260px; }
+  .panel { overflow: visible; }
+  .hud-scale { display: none; }
+}
+</style>
+
+<div class="app">
+  <header class="bar">
+    <h1>小智机器狗<span>三维模型</span></h1>
+    <p class="status" id="status" role="status">正在加载模型…</p>
+  </header>
+
+  <div class="viewport" id="viewport">
+    <div class="hud hud-dims" id="hud-dims"><span class="lbl">整机 宽 × 长 × 高（不含底座）</span><span class="num" id="dims-val">— × — × — mm</span></div>
+    <div class="hud hud-pick" id="hud-pick" hidden><b id="pick-name"></b><span class="num" id="pick-size"></span></div>
+    <div class="hud hud-scale">地面网格 <span class="num">10 mm</span> / 粗线 <span class="num">50 mm</span><br>拖动旋转 · 滚轮或双指缩放 · 点击零件看尺寸</div>
+    <div class="overlay" id="overlay"><div class="msg" id="overlay-msg"><strong>正在加载</strong>robot.glb</div></div>
+  </div>
+
+  <aside class="panel" aria-label="控制面板">
+    <section class="sec" aria-labelledby="h-joints">
+      <div class="sec-head"><h2 id="h-joints">关节</h2><span class="aside">单位：度</span></div>
+      <div class="joint" data-joint="lf"><label for="j-lf">左前腿</label><input type="range" id="j-lf" min="-35" max="35" step="1" value="0" disabled><output id="j-lf-val" for="j-lf">0°</output></div>
+      <div class="joint" data-joint="rf"><label for="j-rf">右前腿</label><input type="range" id="j-rf" min="-35" max="35" step="1" value="0" disabled><output id="j-rf-val" for="j-rf">0°</output></div>
+      <div class="joint" data-joint="lr"><label for="j-lr">左后腿</label><input type="range" id="j-lr" min="-35" max="35" step="1" value="0" disabled><output id="j-lr-val" for="j-lr">0°</output></div>
+      <div class="joint" data-joint="rr"><label for="j-rr">右后腿</label><input type="range" id="j-rr" min="-35" max="35" step="1" value="0" disabled><output id="j-rr-val" for="j-rr">0°</output></div>
+      <div class="joint" data-joint="pan"><label for="j-pan">头左右</label><input type="range" id="j-pan" min="-60" max="60" step="1" value="0" disabled><output id="j-pan-val" for="j-pan">0°</output></div>
+      <div class="joint" data-joint="tilt"><label for="j-tilt">头上下</label><input type="range" id="j-tilt" min="-25" max="25" step="1" value="0" disabled><output id="j-tilt-val" for="j-tilt">0°</output></div>
+      <p class="note">正值：腿往后摆，头转向机器狗左侧，低头。范围取自舵机设计限位。</p>
+    </section>
+
+    <section class="sec" aria-labelledby="h-actions">
+      <div class="sec-head"><h2 id="h-actions">动作</h2><button type="button" class="link-btn" id="act-stop" disabled>停在当前姿态</button></div>
+      <div class="actions" role="group" aria-labelledby="h-actions">
+        <button type="button" class="btn" id="act-stand" data-action="stand" aria-pressed="false" disabled>站立</button>
+        <button type="button" class="btn" id="act-walk" data-action="walk" aria-pressed="false" disabled>走路</button>
+        <button type="button" class="btn" id="act-sit" data-action="sit" aria-pressed="false" disabled>坐下</button>
+        <button type="button" class="btn" id="act-nod" data-action="nod" aria-pressed="false" disabled>点头</button>
+        <button type="button" class="btn" id="act-shake" data-action="shake" aria-pressed="false" disabled>摇头</button>
+        <button type="button" class="btn" id="act-wave" data-action="wave" aria-pressed="false" disabled>招手</button>
+      </div>
+      <p class="note" id="act-note">走路用对角步态：左前和右后一组，右前和左后一组。</p>
+    </section>
+
+    <section class="sec" aria-labelledby="h-view">
+      <div class="sec-head"><h2 id="h-view">显示</h2><button type="button" class="link-btn" id="view-reset" disabled>重新取景</button></div>
+      <label class="check"><input type="checkbox" id="opt-shell"><span>外壳半透明<small id="opt-shell-hint">机身上盖、下壳和头壳变透明，看内部布置</small></span></label>
+      <label class="check"><input type="checkbox" id="opt-elec" checked><span>显示元器件<small>舵机、ESP32、分电板、电池等占位模型</small></span></label>
+      <label class="check"><input type="checkbox" id="opt-dock"><span>显示星火底座<small>星火一号和外接底座，放在机器狗左边</small></span></label>
+      <label class="check"><input type="checkbox" id="opt-ground" checked><span>机身贴地<small>按腿的角度算出机身俯仰和高度</small></span></label>
+      <div class="slider-row"><label for="opt-explode">爆炸视图</label><input type="range" id="opt-explode" min="0" max="100" step="1" value="0"><output id="opt-explode-val" for="opt-explode">0%</output></div>
+    </section>
+
+    <section class="sec" aria-labelledby="h-part">
+      <div class="sec-head"><h2 id="h-part">零件</h2><span class="aside" id="part-count"></span></div>
+      <label class="note" for="part-select">在视口里点击零件，或从列表里选</label>
+      <select id="part-select" disabled><option value="">未选择</option></select>
+      <dl class="facts" id="part-facts" hidden>
+        <dt>名称</dt><dd id="pf-name"></dd>
+        <dt>分组</dt><dd id="pf-group"></dd>
+        <dt>包围盒</dt><dd><span class="num" id="pf-size"></span><br><span class="note">宽 × 长 × 高，站立姿态</span></dd>
+        <dt>中心</dt><dd><span class="num" id="pf-center"></span><br><span class="note">Blender 坐标 +X 机器狗左侧 · +Y 后 · +Z 上</span></dd>
+      </dl>
+    </section>
+  </aside>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const JOINT_IDS = ['lf', 'rf', 'lr', 'rr', 'pan', 'tilt'];
+const LEG_IDS = ['lf', 'rf', 'lr', 'rr'];
+// meta 缺失时的默认关节表（和 3d/export_glb.py 的 JOINTS 一致）
+const DEFAULT_JOINTS = [
+  { node: 'HIP_左前', id: 'lf', label: '左前腿', axis: [1, 0, 0], min_deg: -35, max_deg: 35 },
+  { node: 'HIP_右前', id: 'rf', label: '右前腿', axis: [1, 0, 0], min_deg: -35, max_deg: 35 },
+  { node: 'HIP_左后', id: 'lr', label: '左后腿', axis: [1, 0, 0], min_deg: -35, max_deg: 35 },
+  { node: 'HIP_右后', id: 'rr', label: '右后腿', axis: [1, 0, 0], min_deg: -35, max_deg: 35 },
+  { node: 'NECK_PAN', id: 'pan', label: '头左右', axis: [0, 1, 0], min_deg: -60, max_deg: 60 },
+  { node: 'HEAD_TILT', id: 'tilt', label: '头上下', axis: [1, 0, 0], min_deg: -25, max_deg: 25 },
+];
+const GROUP_ORDER = ['机身外壳', '头部', '腿', '元器件', '底座', '其他'];
+const EXPLODE_MM = { lid: 30, head: 65, leg: 26 };
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+function setStatus(text, kind) {
+  const el = $('status');
+  el.textContent = text;
+  el.className = 'status' + (kind ? ' ' + kind : '');
+}
+function showOverlay(title, detailHtml, kind) {
+  const ov = $('overlay');
+  ov.hidden = false;
+  ov.className = 'overlay' + (kind ? ' ' + kind : '');
+  const msg = $('overlay-msg');
+  msg.textContent = '';
+  const strong = document.createElement('strong');
+  strong.textContent = title;
+  msg.appendChild(strong);
+  const span = document.createElement('span');
+  span.innerHTML = detailHtml;
+  msg.appendChild(span);
+}
+const fmt1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
+const fmtDeg = (v) => {
+  const r = Math.round(v);
+  return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r) + '°';
+};
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const easeInOutSine = (u) => -(Math.cos(Math.PI * u) - 1) / 2;
+
+// 按名字分组（meta 里没有这个物体时用；规则和 export_glb.classify 一致）
+function classifyByName(name, ancestors) {
+  if (/底座|星火|DOCK/i.test(name)) return '底座';
+  if (name.startsWith('ELEC_')) return '元器件';
+  if (name === 'NECK_PAN' || name === 'HEAD_TILT' || ancestors.some((a) => a === 'NECK_PAN' || a === 'HEAD_TILT')) return '头部';
+  if (name.startsWith('HIP_') || ancestors.some((a) => a.startsWith('HIP_'))) return '腿';
+  if (/腿|脚垫/.test(name)) return '腿';
+  if (/头|脸|颈|脖/.test(name) || /^(NECK|HEAD)/i.test(name)) return '头部';
+  if (name.startsWith('PRINT_') || name.includes('机身')) return '机身外壳';
+  return '其他';
+}
+
+async function main() {
+  let THREE, OrbitControls, GLTFLoader, RoomEnvironment;
+  try {
+    THREE = await import('three');
+    ({ OrbitControls } = await import('three/addons/controls/OrbitControls.js'));
+    ({ GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'));
+    ({ RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js'));
+  } catch (err) {
+    showOverlay('三维库没有加载出来', '没能从 cdn.jsdelivr.net 取到 three.js 0.160.0。检查网络连接后刷新页面。', 'error');
+    setStatus('三维库加载失败', 'error');
+    return;
+  }
+
+  // ------------------------------------------------------------ 场景
+  const viewport = $('viewport');
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+  } catch (err) {
+    showOverlay('浏览器不支持 WebGL', '这个页面需要 WebGL 来显示三维模型。换一个浏览器，或在浏览器设置里打开硬件加速。', 'error');
+    setStatus('WebGL 不可用', 'error');
+    return;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  viewport.prepend(renderer.domElement);
+  renderer.domElement.setAttribute('aria-label', '机器狗三维模型视口');
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0xffffff, 500, 1500);
+  const camera = new THREE.PerspectiveCamera(32, 1, 1, 10000);
+  camera.position.set(220, 180, 320);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.12;
+  controls.minDistance = 40;
+  controls.maxDistance = 2500;
+  controls.maxPolarAngle = Math.PI * 0.9;
+  controls.target.set(0, 45, 0);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+  scene.environment = envTex;
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x9aa4ab, 0.35);
+  scene.add(hemi);
+  const key = new THREE.DirectionalLight(0xffffff, 1.7);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -280, right: 280, top: 280, bottom: -280, near: 10, far: 1400 });
+  key.shadow.camera.updateProjectionMatrix();
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = 0.4;
+  key.shadow.radius = 3;
+  scene.add(key, key.target);
+  const KEY_OFFSET = new THREE.Vector3(150, 300, 200);
+
+  const shadowMat = new THREE.ShadowMaterial({ opacity: 0.2 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), shadowMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  function makeGrid(half, step, y) {
+    const pts = [];
+    for (let v = -half; v <= half + 1e-6; v += step) pts.push(-half, y, v, half, y, v, v, y, -half, v, y, half);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x888888, depthWrite: false }));
+    lines.renderOrder = -1;
+    return lines;
+  }
+  const gridMinor = makeGrid(400, 10, -0.15);
+  const gridMajor = makeGrid(400, 50, -0.08);
+  scene.add(gridMinor, gridMajor);
+
+  // 选中框
+  const selBox = new THREE.Box3();
+  const selHelper = new THREE.Box3Helper(selBox, 0xffaa00);
+  selHelper.material.depthTest = false;
+  selHelper.material.transparent = true;
+  selHelper.renderOrder = 10;
+  selHelper.visible = false;
+  scene.add(selHelper);
+
+  let needsRender = true;
+  let selected = null;       // 当前选中的零件
+  const accentColor = new THREE.Color();
+
+  function applyTheme() {
+    const cs = getComputedStyle(document.documentElement);
+    const v = (n) => cs.getPropertyValue(n).trim();
+    const stage = new THREE.Color(v('--stage') || '#dde3e7');
+    scene.background = stage;
+    scene.fog.color.copy(stage);
+    gridMinor.material.color.set(v('--grid-minor') || '#c9d1d6');
+    gridMajor.material.color.set(v('--grid-major') || '#a3afb7');
+    shadowMat.opacity = parseFloat(v('--shadow-alpha')) || 0.2;
+    accentColor.set(v('--accent') || '#b45309');
+    selHelper.material.color.copy(accentColor);
+    if (selected) highlight(selected, true);
+    needsRender = true;
+  }
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+  new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+
+  function resize() {
+    const w = Math.max(1, viewport.clientWidth), h = Math.max(1, viewport.clientHeight);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    needsRender = true;
+  }
+  new ResizeObserver(resize).observe(viewport);
+  resize();
+
+  // ------------------------------------------------------------ 加载
+  const metaP = fetch('robot_meta.json', { cache: 'no-cache' }).then((r) => {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  });
+  // 先读 robot_glb.json（GLB 的 base64 副本，发布平台不托管 .glb），没有再读 robot.glb
+  async function loadGlbBytes() {
+    try {
+      const r = await fetch('robot_glb.json', { cache: 'no-cache' });
+      if (r.ok) {
+        const j = await r.json();
+        if (j && j.format === 'glb-base64' && typeof j.data === 'string') {
+          const bin = atob(j.data);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return bytes.buffer;
+        }
+      }
+    } catch (e) { /* 回退到 robot.glb */ }
+    const r2 = await fetch('robot.glb', { cache: 'no-cache' });
+    if (!r2.ok) throw new Error('HTTP ' + r2.status + ' not found');
+    return r2.arrayBuffer();
+  }
+  const glbP = loadGlbBytes().then((buf) => new Promise((resolve, reject) => {
+    new GLTFLoader().parse(buf, '', resolve, reject);
+  }));
+  const [metaR, glbR] = await Promise.allSettled([metaP, glbP]);
+  if (glbR.status === 'rejected') {
+    const why = String(glbR.reason?.message || glbR.reason || '未知错误');
+    const missing = /404|not found/i.test(why);
+    showOverlay(missing ? '找不到 robot.glb' : 'robot.glb 读不出来',
+      (missing ? '页面同目录下没有模型文件。' : '模型文件存在，但解析失败：<code>' + why.replace(/[<>&]/g, '') + '</code>。') +
+      '<br>在 Blender 里运行 <code>3d/export_glb.py</code> 重新导出，确认 <code>robot.glb</code> 和 <code>robot_meta.json</code> 都和本页放在同一个目录。', 'error');
+    setStatus('模型没有加载', 'error');
+    return;
+  }
+  const meta = metaR.status === 'fulfilled' ? metaR.value : null;
+  const gltf = glbR.value;
+  const mmPerUnit = Number(meta?.units?.mm_per_unit) || 1;
+  const metaObjects = meta?.objects || {};
+
+  // ------------------------------------------------------------ 整理模型：机器狗一组（会随贴地姿态动），底座一组
+  const root = gltf.scene;
+  const rig = new THREE.Group();
+  const dock = new THREE.Group();
+  rig.scale.setScalar(mmPerUnit);
+  dock.scale.setScalar(mmPerUnit);
+  scene.add(rig, dock);
+
+  const parts = new Map();   // 物体名 -> 零件
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    const name = o.userData && o.userData.name;
+    if (!name || parts.has(name)) return;
+    const anc = [];
+    for (let p = o.parent; p; p = p.parent) if (p.userData && p.userData.name) anc.push(p.userData.name);
+    const info = metaObjects[name] || {};
+    const group = info.group || classifyByName(name, anc);
+    const shell = info.shell != null ? !!info.shell
+      : (name.startsWith('PRINT_') && (group === '机身外壳' || (group === '头部' && /壳|盖|罩|面|框|脸/.test(name))));
+    let explode = info.explode || null;
+    if (!metaObjects[name]) {
+      if (/^HIP_/.test(name)) explode = 'leg';
+      else if (name === 'NECK_PAN') explode = 'head';
+      else if (group === '机身外壳' && /上盖|顶盖/.test(name)) explode = 'lid';
+    }
+    parts.set(name, { name, obj: o, info, group, shell, explode, meshes: [], basePos: o.position.clone() });
+  });
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    let p = o;
+    while (p && !(p.userData && p.userData.name && parts.has(p.userData.name))) p = p.parent;
+    if (!p) return;
+    const part = parts.get(p.userData.name);
+    o.castShadow = true;
+    o.receiveShadow = true;
+    o.material = o.material.clone();
+    o.material.envMapIntensity = 0.55;
+    o.userData.part = part.name;
+    o.userData.base = { opacity: o.material.opacity, transparent: o.material.transparent, depthWrite: o.material.depthWrite };
+    part.meshes.push(o);
+  });
+  for (const child of [...root.children]) {
+    const g = parts.get(child.userData?.name)?.group;
+    (g === '底座' ? dock : rig).add(child);
+  }
+  dock.visible = false;
+
+  // ------------------------------------------------------------ 关节
+  const metaJoints = Array.isArray(meta?.joints) && meta.joints.length ? meta.joints : DEFAULT_JOINTS;
+  const joints = {};
+  for (const id of JOINT_IDS) {
+    const d = metaJoints.find((j) => j.id === id) || DEFAULT_JOINTS.find((j) => j.id === id);
+    const part = parts.get(d.node);
+    const node = part ? part.obj : null;
+    joints[id] = {
+      id, node, def: d,
+      min: Number(d.min_deg ?? -30), max: Number(d.max_deg ?? 30),
+      axis: new THREE.Vector3(...(d.axis || [1, 0, 0])).normalize(),
+      q0: node ? node.quaternion.clone() : null,
+      origin: d.origin_mm || null,
+      hull: Array.isArray(d.contact_hull_yz_mm) ? d.contact_hull_yz_mm : null,
+    };
+    const row = document.querySelector(`.joint[data-joint="${id}"]`);
+    const input = $('j-' + id), out = $('j-' + id + '-val');
+    input.min = String(joints[id].min);
+    input.max = String(joints[id].max);
+    if (d.positive) input.title = d.positive;
+    if (node) {
+      input.disabled = false;
+      row.classList.remove('missing');
+    } else {
+      input.disabled = true;
+      row.classList.add('missing');
+      out.textContent = '未建模';
+    }
+  }
+  const pose = { lf: 0, rf: 0, lr: 0, rr: 0, pan: 0, tilt: 0 };
+  const bodyLower = Array.isArray(meta?.contact?.body_lower_yz_mm) ? meta.contact.body_lower_yz_mm : [];
+  const comY = Number(meta?.contact?.com_y_mm) || 0;
+  const canGround = LEG_IDS.some((id) => joints[id].node && joints[id].hull && joints[id].origin);
+  const groundInput = $('opt-ground');
+  if (!canGround) {
+    groundInput.checked = false;
+    groundInput.disabled = true;
+  }
+
+  // 侧视 (y, z) 下凸包，找重心正下方的那条边当地面
+  function lowerHull(pts) {
+    pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const h = [];
+    for (const p of pts) {
+      while (h.length >= 2) {
+        const o = h[h.length - 2], a = h[h.length - 1];
+        if ((a[0] - o[0]) * (p[1] - o[1]) - (a[1] - o[1]) * (p[0] - o[0]) <= 0) h.pop(); else break;
+      }
+      h.push(p);
+    }
+    return h;
+  }
+  function solveGround() {
+    if (!canGround || !groundInput.checked) return { alpha: 0, dz: 0 };
+    const pts = bodyLower.map((p) => [p[0], p[1]]);
+    for (const id of LEG_IDS) {
+      const j = joints[id];
+      if (!j.node || !j.hull || !j.origin) continue;
+      const t = THREE.MathUtils.degToRad(pose[id]), c = Math.cos(t), s = Math.sin(t);
+      for (const [y, z] of j.hull) pts.push([j.origin[1] + y * c - z * s, j.origin[2] + y * s + z * c]);
+    }
+    if (pts.length < 2) return { alpha: 0, dz: 0 };
+    const h = lowerHull(pts);
+    let p = h[0], q = h[h.length - 1];
+    for (let i = 0; i < h.length - 1; i++) {
+      if (h[i][0] <= comY && h[i + 1][0] >= comY) { p = h[i]; q = h[i + 1]; break; }
+    }
+    if (q[0] - p[0] < 1e-6) return { alpha: 0, dz: -p[1] };
+    const alpha = clamp(Math.atan2(-(q[1] - p[1]), q[0] - p[0]), -0.7, 0.7);
+    const dz = -(p[0] * Math.sin(alpha) + p[1] * Math.cos(alpha));
+    return { alpha, dz };
+  }
+
+  const qTmp = new THREE.Quaternion();
+  function applyPose() {
+    for (const id of JOINT_IDS) {
+      const j = joints[id];
+      pose[id] = clamp(pose[id], j.min, j.max);
+      if (j.node) {
+        qTmp.setFromAxisAngle(j.axis, THREE.MathUtils.degToRad(pose[id]));
+        j.node.quaternion.copy(j.q0).multiply(qTmp);
+        $('j-' + id).value = String(Math.round(pose[id]));
+        $('j-' + id + '-val').textContent = fmtDeg(pose[id]);
+      }
+    }
+    const g = solveGround();
+    rig.rotation.x = g.alpha;   // glTF 的 X 轴 = Blender 的 X 轴，正角度同向
+    rig.position.y = g.dz;      // glTF 的 Y = Blender 的 Z（mm）
+    updateSelBox();
+    needsRender = true;
+  }
+
+  // ------------------------------------------------------------ 动作
+  const A = 22;
+  const ACTIONS = {
+    stand: { label: '站立', keys: [{ dur: 450, to: { lf: 0, rf: 0, lr: 0, rr: 0, pan: 0, tilt: 0 } }] },
+    walk: {
+      label: '走路',
+      keys: [
+        { dur: 280, to: { lf: A, rr: A, rf: -A, lr: -A, pan: 4, tilt: 0 } },
+        { dur: 440, to: { lf: -A, rr: -A, rf: A, lr: A, pan: -4 } },
+        { dur: 440, to: { lf: A, rr: A, rf: -A, lr: -A, pan: 4 } },
+      ],
+      loopFrom: 1,
+      end: [{ dur: 320, to: { lf: 0, rf: 0, lr: 0, rr: 0, pan: 0 } }],
+    },
+    sit: { label: '坐下', keys: [{ dur: 750, to: { lr: -35, rr: -35, lf: 10, rf: 10, pan: 0, tilt: -12 } }] },
+    nod: {
+      label: '点头',
+      keys: [
+        { dur: 260, to: { tilt: 18, pan: 0 } }, { dur: 240, to: { tilt: -6 } },
+        { dur: 240, to: { tilt: 18 } }, { dur: 240, to: { tilt: -6 } }, { dur: 300, to: { tilt: 0 } },
+      ],
+    },
+    shake: {
+      label: '摇头',
+      keys: [
+        { dur: 300, to: { pan: 35, tilt: 0 } }, { dur: 420, to: { pan: -35 } },
+        { dur: 420, to: { pan: 35 } }, { dur: 420, to: { pan: -35 } }, { dur: 320, to: { pan: 0 } },
+      ],
+    },
+    wave: {
+      label: '招手',
+      keys: [
+        { dur: 400, to: { rf: -35, lf: 0, pan: 12, tilt: -8 } }, { dur: 260, to: { rf: -16 } },
+        { dur: 260, to: { rf: -35 } }, { dur: 260, to: { rf: -16 } }, { dur: 260, to: { rf: -35 } },
+        { dur: 420, to: { rf: 0, pan: 0, tilt: 0 } },
+      ],
+    },
+  };
+  let anim = null;
+
+  function setPressed(name) {
+    document.querySelectorAll('.actions .btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.action === name)));
+    $('act-stop').disabled = !name;
+  }
+  function startAction(name) {
+    const def = ACTIONS[name];
+    const keys = def.keys.map((k) => ({ dur: k.dur, to: { ...k.to } }));
+    // 从循环动作（走路）切过来时，新动作没管的关节回到 0
+    if (anim && anim.loopFrom != null) {
+      for (const id of JOINT_IDS) if (!(id in keys[0].to)) keys[0].to[id] = 0;
+    }
+    anim = { name, keys, i: 0, t0: performance.now(), from: { ...pose }, loopFrom: def.loopFrom ?? null, end: def.end || null, loops: 0 };
+    setPressed(name);
+    needsRender = true;
+  }
+  function stopAction() {
+    anim = null;
+    setPressed(null);
+  }
+  function tickAnim(now) {
+    if (!anim) return false;
+    let k = anim.keys[anim.i];
+    let u = (now - anim.t0) / k.dur;
+    let guard = 0;
+    while (u >= 1 && guard++ < 50) {
+      Object.assign(pose, k.to);
+      anim.t0 += k.dur;
+      anim.i += 1;
+      if (anim.i >= anim.keys.length) {
+        if (anim.loopFrom != null) {
+          anim.loops += 1;
+          if (reducedMotion.matches && anim.loops >= 2) {
+            // 减少动态效果：走两个周期后停下，不无限循环
+            anim.keys = anim.end || [{ dur: 300, to: {} }];
+            anim.i = 0;
+            anim.loopFrom = null;
+          } else {
+            anim.i = anim.loopFrom;
+          }
+        } else {
+          anim = null;
+          setPressed(null);
+          return true;
+        }
+      }
+      anim.from = { ...pose };
+      k = anim.keys[anim.i];
+      u = (now - anim.t0) / k.dur;
+    }
+    const e = easeInOutSine(clamp(u, 0, 1));
+    for (const id in k.to) pose[id] = anim.from[id] + (k.to[id] - anim.from[id]) * e;
+    return true;
+  }
+
+  document.querySelectorAll('.actions .btn').forEach((b) => {
+    b.disabled = false;
+    b.addEventListener('click', () => startAction(b.dataset.action));
+  });
+  $('act-stop').addEventListener('click', stopAction);
+  for (const id of JOINT_IDS) {
+    $('j-' + id).addEventListener('input', (ev) => {
+      stopAction();
+      pose[id] = Number(ev.target.value);
+      applyPose();
+    });
+  }
+  if (reducedMotion.matches) $('act-note').textContent = '走路用对角步态：左前和右后一组，右前和左后一组。系统设置了减少动态效果，走路只走两步。';
+
+  // ------------------------------------------------------------ 显示开关
+  const hasShell = [...parts.values()].some((p) => p.shell && p.meshes.length);
+  const shellInput = $('opt-shell');
+  if (!hasShell) {
+    shellInput.disabled = true;
+    $('opt-shell-hint').textContent = '机身和头壳还没有建模';
+  }
+  function applyShell() {
+    const on = shellInput.checked;
+    for (const p of parts.values()) {
+      if (!p.shell) continue;
+      for (const m of p.meshes) {
+        m.material.transparent = on || m.userData.base.transparent;
+        m.material.opacity = on ? 0.22 : m.userData.base.opacity;
+        m.material.depthWrite = on ? false : m.userData.base.depthWrite;
+        m.castShadow = !on;
+        m.material.needsUpdate = true;
+      }
+    }
+    needsRender = true;
+  }
+  function applyVisibility() {
+    const elecOn = $('opt-elec').checked;
+    for (const p of parts.values()) if (p.group === '元器件') p.obj.visible = elecOn;
+    dock.visible = $('opt-dock').checked;
+    if (selected && !isShown(selected.obj)) select(null);
+    updateSelBox();
+    needsRender = true;
+  }
+  function applyExplode() {
+    const k = Number($('opt-explode').value) / 100;
+    $('opt-explode-val').textContent = Math.round(k * 100) + '%';
+    for (const p of parts.values()) {
+      if (!p.explode) continue;
+      const o = p.obj;
+      o.position.copy(p.basePos);
+      if (p.explode === 'lid') o.position.y += (EXPLODE_MM.lid * k) / mmPerUnit;
+      else if (p.explode === 'head') o.position.y += (EXPLODE_MM.head * k) / mmPerUnit;
+      else if (p.explode === 'leg') o.position.x += (Math.sign(p.basePos.x || 1) * EXPLODE_MM.leg * k) / mmPerUnit;
+    }
+    updateSelBox();
+    needsRender = true;
+  }
+  shellInput.addEventListener('change', applyShell);
+  $('opt-elec').addEventListener('change', applyVisibility);
+  $('opt-dock').addEventListener('change', () => {
+    applyVisibility();
+    frame($('opt-dock').checked, true);
+  });
+  groundInput.addEventListener('change', applyPose);
+  $('opt-explode').addEventListener('input', applyExplode);
+
+  // ------------------------------------------------------------ 点选零件
+  const isShown = (o) => {
+    for (let p = o; p; p = p.parent) if (!p.visible) return false;
+    return true;
+  };
+  function highlight(part, on) {
+    for (const m of part.meshes) {
+      if (!m.material.emissive) continue;
+      if (on) {
+        m.material.emissive.copy(accentColor);
+        m.material.emissiveIntensity = 0.4;
+      } else {
+        m.material.emissive.setRGB(0, 0, 0);
+        m.material.emissiveIntensity = 1;
+      }
+    }
+  }
+  const tmpBox = new THREE.Box3();
+  function partBox(part, out) {
+    out.makeEmpty();
+    for (const m of part.meshes) {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      tmpBox.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);
+      out.union(tmpBox);
+    }
+    return out;
+  }
+  function updateSelBox() {
+    if (!selected) {
+      selHelper.visible = false;
+      return;
+    }
+    scene.updateMatrixWorld(true);
+    partBox(selected, selBox);
+    selHelper.visible = !selBox.isEmpty() && isShown(selected.obj);
+  }
+  function select(name) {
+    if (selected) highlight(selected, false);
+    selected = name ? parts.get(name) || null : null;
+    const sel = $('part-select');
+    sel.value = selected ? selected.name : '';
+    if (!selected) {
+      $('hud-pick').hidden = true;
+      $('part-facts').hidden = true;
+      updateSelBox();
+      needsRender = true;
+      return;
+    }
+    highlight(selected, true);
+    let size = selected.info.size_mm, center = selected.info.center_mm;
+    if (!size) {
+      // meta 里没有：用当前几何算（glTF x、z、y → 宽、长、高）
+      const b = partBox(selected, new THREE.Box3());
+      const s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
+      size = [s.x, s.z, s.y];
+      center = [c.x, -c.z, c.y];
+    }
+    const sizeText = size.map(fmt1).join(' × ') + ' mm';
+    $('pick-name').textContent = selected.name;
+    $('pick-size').textContent = sizeText;
+    $('hud-pick').hidden = false;
+    $('pf-name').textContent = selected.name;
+    $('pf-group').textContent = selected.group;
+    $('pf-size').textContent = sizeText;
+    $('pf-center').textContent = center ? '(' + center.map(fmt1).join(', ') + ')' : '—';
+    $('part-facts').hidden = false;
+    updateSelBox();
+    needsRender = true;
+  }
+
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  let down = null;
+  renderer.domElement.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, b: e.button }; });
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (!down || down.b !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) { down = null; return; }
+    down = null;
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const hits = raycaster.intersectObjects([rig, dock], true).filter((h) => h.object.userData.part && isShown(h.object));
+    const shellSeeThrough = shellInput.checked;
+    const hit = hits.find((h) => !(shellSeeThrough && parts.get(h.object.userData.part)?.shell)) || hits[0];
+    select(hit ? hit.object.userData.part : null);
+  });
+
+  // 零件列表
+  const sel = $('part-select');
+  const meshParts = [...parts.values()].filter((p) => p.meshes.length);
+  for (const g of GROUP_ORDER) {
+    const list = meshParts.filter((p) => p.group === g).sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+    if (!list.length) continue;
+    const og = document.createElement('optgroup');
+    og.label = `${g}（${list.length}）`;
+    for (const p of list) {
+      const opt = document.createElement('option');
+      opt.value = p.name;
+      opt.textContent = p.name;
+      og.appendChild(opt);
+    }
+    sel.appendChild(og);
+  }
+  sel.disabled = false;
+  sel.addEventListener('change', () => {
+    const p = parts.get(sel.value);
+    if (p && !isShown(p.obj)) {
+      if (p.group === '元器件') $('opt-elec').checked = true;
+      if (p.group === '底座') $('opt-dock').checked = true;
+      applyVisibility();
+    }
+    select(sel.value || null);
+  });
+  $('part-count').textContent = meshParts.length + ' 个';
+
+  // ------------------------------------------------------------ 取景
+  let camTween = null;
+  function frame(includeDock, animate) {
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    for (const p of meshParts) {
+      if (p.group === '底座' && !includeDock) continue;
+      box.union(partBox(p, new THREE.Box3()));
+    }
+    if (box.isEmpty()) box.set(new THREE.Vector3(-60, 0, -60), new THREE.Vector3(60, 80, 60));
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const vfov = THREE.MathUtils.degToRad(camera.fov);
+    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
+    const dist = (sphere.radius / Math.sin(Math.min(vfov, hfov) / 2)) * 1.02;
+    const dir = new THREE.Vector3(0.78, 0.5, 1.2).normalize();   // 左前上方（机器狗朝 +Z，+X 是它的左侧）
+    const toPos = sphere.center.clone().addScaledVector(dir, dist);
+    const toTarget = sphere.center.clone();
+    key.target.position.copy(toTarget);
+    key.position.copy(toTarget).add(KEY_OFFSET);
+    if (animate && !reducedMotion.matches) {
+      camTween = { t0: performance.now(), dur: 450, p0: camera.position.clone(), t0v: controls.target.clone(), p1: toPos, t1v: toTarget };
+    } else {
+      camera.position.copy(toPos);
+      controls.target.copy(toTarget);
+      controls.update();
+    }
+    needsRender = true;
+  }
+  $('view-reset').disabled = false;
+  $('view-reset').addEventListener('click', () => frame($('opt-dock').checked, true));
+
+  // ------------------------------------------------------------ 信息栏
+  const r = meta?.robot;
+  if (r && r.width_mm) {
+    $('dims-val').textContent = `${fmt1(r.width_mm)} × ${fmt1(r.length_mm)} × ${fmt1(r.height_mm)} mm`;
+  } else {
+    const b = new THREE.Box3();
+    for (const p of meshParts) if (p.group !== '底座') b.union(partBox(p, new THREE.Box3()));
+    const s = b.getSize(new THREE.Vector3());
+    $('dims-val').textContent = `${fmt1(s.x)} × ${fmt1(s.z)} × ${fmt1(s.y)} mm`;
+  }
+  const missing = [];
+  if (meta?.present) {
+    for (const k of ['机身', '头部', '腿', '元器件']) if (meta.present[k] === false) missing.push(k);
+  }
+  const bits = [`${meshParts.length} 个零件`];
+  if (meta?.exported_at) bits.push('导出于 ' + meta.exported_at.replace('T', ' ').slice(0, 16));
+  if (missing.length) bits.push(missing.join('、') + '还没有建模');
+  if (!meta) bits.push('没有找到 robot_meta.json，关节范围和分组按默认规则');
+  setStatus(bits.join(' · '), !meta || missing.length ? 'warn' : '');
+
+  applyTheme();
+  applyShell();
+  applyVisibility();
+  applyExplode();
+  applyPose();
+  resize();
+  frame(false, false);
+  $('overlay').hidden = true;
+
+  // ------------------------------------------------------------ 渲染循环
+  controls.addEventListener('change', () => { needsRender = true; });
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (camTween) {
+      const u = clamp((now - camTween.t0) / camTween.dur, 0, 1), e = easeInOutSine(u);
+      camera.position.lerpVectors(camTween.p0, camTween.p1, e);
+      controls.target.lerpVectors(camTween.t0v, camTween.t1v, e);
+      if (u >= 1) camTween = null;
+      needsRender = true;
+    }
+    if (tickAnim(now)) applyPose();
+    controls.update();
+    const d = camera.position.distanceTo(controls.target);
+    scene.fog.near = d + 160;
+    scene.fog.far = d * 2.6 + 400;
+    if (needsRender) {
+      renderer.render(scene, camera);
+      needsRender = false;
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+main().catch((err) => {
+  console.error(err);
+  showOverlay('查看器出错了', '加载过程中出现异常：<code>' + String(err && err.message || err).replace(/[<>&]/g, '') + '</code>。刷新页面重试；如果一直出现，重新导出 robot.glb。', 'error');
+  setStatus('查看器出错', 'error');
+});
+</script>

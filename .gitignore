@@ -1,0 +1,11 @@
+# Python 缓存
+__pycache__/
+*.pyc
+
+# Blender 自动备份
+*.blend1
+
+# 第三方资料，不随仓库分发
+星火1号用户手册_V1.1.0.pdf
+星火1号开发板原理图_V1_0.pdf
+机器狗_stls.zip
