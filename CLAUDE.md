@@ -65,7 +65,7 @@ Blender 5.0 参数化模型，所有尺寸以毫米为单位（场景 unit scale
 
 开发机现在是 Fedora Linux（3D 一节的 PowerShell 命令是之前在 Windows 上用的）。
 
-**`firmware/`**：git submodule，上游 `78/xiaozhi-esp32`，本地分支 `robot-dog`（还没 fork 到 GitHub，远程仍是上游，改动也还没提交）。
+**`firmware/`**：git submodule，指向自己的 fork `cin330/xiaozhi-esp32` 的 `robot-dog` 分支（子模块里 `origin` 是 fork，`upstream` 是 `78/xiaozhi-esp32`）。改了固件要先在子模块里提交、`git push origin robot-dog`，再回主仓库提交子模块指针，顺序反了别人克隆时拉不到那次提交。
 - 自己的代码只在 `main/boards/robot-dog/`；构建链上只改了 `main/Kconfig.projbuild`（加 `BOARD_TYPE_ROBOT_DOG`，并加进 `DISPLAY_OLED_TYPE` 的 depends）和 `main/CMakeLists.txt`。不要改小智核心代码，也不要改别的板型。
 - 编译：`cd firmware && . ~/esp/esp-idf/export.sh && python scripts/build.py robot-dog --name robot-dog-ssd1306 --language zh-CN`（ESP-IDF release/v6.1 装在 `~/esp/esp-idf`）。换变体会全量重编，约 5 分钟。不加 `--language` 默认是英文界面和英文唤醒词。用户手上这块 1.3 寸屏实测是 SSD1306（用 SH1106 变体能初始化但全黑，因为电荷泵命令不同），换成 SH1106 屏才用 `robot-dog-sh1106`。
 - 唤醒词是用户定的“你好十二”（MultiNet7 自定义命令词，拼音 `ni hao shi er`，阈值 20%）。小智的 build.py 只支持 WakeNet 模型，每次都会把自定义唤醒词重置掉，所以跑完 build.py 还要 `python main/boards/robot-dog/use_custom_wake_word.py && idf.py build`（`main/boards/robot-dog/use_custom_wake_word.py` 改 sdkconfig，配置变了会全量重编，约 5 分钟）。产物用 `idf.py -p /dev/ttyACM0 flash` 烧（build/merged-binary.bin 是 build.py 生成的，这一步不会更新它）。
