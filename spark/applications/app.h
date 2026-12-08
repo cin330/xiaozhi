@@ -18,10 +18,9 @@ void sensor_get(spark_sensor_t* out);
 int ir_init(void);
 int ir_request_send(const spark_ir_t* ir);
 
-/* comm 线程：串口收发、心跳、定时上报 */
+/* comm 线程：连 Wi-Fi 和 MQTT broker，定时上报传感器，收 ESP32 的红外命令 */
 int comm_init(void);
-int comm_send(uint8_t cmd, const void* data, uint8_t len);
-void comm_send_event(uint8_t event, const void* extra, uint8_t extra_len);
+void comm_send_event(const char* event, const char* ir_code); /* ir_code 只有 ir_recv 才有，其它传 RT_NULL */
 
 /* 和具体硬件相关的部分，见 board_port.c */
 int port_sensor_init(void);

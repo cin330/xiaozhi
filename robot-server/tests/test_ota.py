@@ -12,6 +12,19 @@ def test_ota_returns_websocket_without_mqtt_or_activation(config):
     assert data["websocket"]["url"] == "ws://192.168.1.50:8000/xiaozhi/v1/"
     assert "mqtt" not in data and "activation" not in data
     assert data["firmware"] == {"version": "2.6.0", "url": ""}
+    # 没配星火 broker 也照发空串，好清掉设备上的旧配置
+    assert data["websocket"]["spark_broker"] == ""
+
+
+def test_ota_sends_spark_broker(config, monkeypatch):
+    config.spark.mqtt_url = "mqtt://192.168.1.20:1883"
+    config.spark.mqtt_username = "dog"
+    monkeypatch.setenv("SPARK_MQTT_PASSWORD", "secret")
+    client = TestClient(create_app(make_services(config, ScriptedLLM([]))))
+    ws = client.post("/xiaozhi/ota/", json={}, headers={"Host": "192.168.1.50:8000"}).json()["websocket"]
+    assert (ws["spark_broker"], ws["spark_user"], ws["spark_pass"]) == ("mqtt://192.168.1.20:1883", "dog", "secret")
+    # 小智把这些键存进 NVS，键名不能超过 15 个字符
+    assert all(len(key) <= 15 for key in ws)
 
 
 def test_ota_offers_firmware_when_sha_differs(config):

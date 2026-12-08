@@ -38,7 +38,7 @@ static void sensor_thread(void* parameter) {
             rt_bool_t cooled = last_event == 0 || now - last_event >= APPROACH_COOLDOWN_MS;
             if (held && cooled && !reported) {
                 LOG_I("approach, proximity=%d", s.proximity);
-                comm_send_event(SPARK_EVT_APPROACH, RT_NULL, 0);
+                comm_send_event(SPARK_EVT_APPROACH, RT_NULL);
                 last_event = now;
                 reported = RT_TRUE;  /* 人走开之前不重复报 */
             }
@@ -49,6 +49,15 @@ static void sensor_thread(void* parameter) {
         rt_thread_mdelay(SENSOR_PERIOD_MS);
     }
 }
+
+/* msh 里敲 spark_sensor 看最近一次读数，不接 ESP32 也能先验传感器 */
+static void spark_sensor(void) {
+    spark_sensor_t s;
+    sensor_get(&s);
+    rt_kprintf("temperature %d, humidity %d (x0.1), light %d, proximity %d, pitch %d, roll %d (x0.1 deg)\n",
+               s.temperature, s.humidity, s.light, s.proximity, s.pitch, s.roll);
+}
+MSH_CMD_EXPORT(spark_sensor, print latest sensor data);
 
 int sensor_init(void) {
     rt_mutex_init(&lock, "sensor", RT_IPC_FLAG_PRIO);

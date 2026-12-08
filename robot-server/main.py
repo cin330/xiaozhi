@@ -14,6 +14,7 @@ import uvicorn
 from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 
 from agent.loop import Agent
+from agent.prompts import load_examples
 from asr import create_asr
 from audio.vad import create_vad_factory
 from config import Config, load_config
@@ -32,7 +33,13 @@ def build_services(config: Config) -> Services:
         from rag.retrieve import Retriever
 
         retriever = Retriever(config)
-    agent = Agent(config.agent, create_router(config.llm), Memory(config.path(config.memory.path)), retriever)
+    agent = Agent(
+        config.agent,
+        create_router(config.llm),
+        Memory(config.path(config.memory.path)),
+        retriever,
+        load_examples(config.path(config.agent.examples_file)),
+    )
     return Services(
         config=config,
         asr=create_asr(config.asr),

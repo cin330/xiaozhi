@@ -1,6 +1,6 @@
 """设备工具桥：把设备 MCP 工具转成 OpenAI function calling（方案第五节，设计框架 4.5）。
 
-OpenAI 的函数名只允许字母、数字、下划线和连字符，self.robot.turn_head 要改成 self_robot_turn_head，
+OpenAI 的函数名只允许字母、数字、下划线和连字符，self.robot.play_action 要改成 self_robot_play_action，
 这里存一张反查表。服务端不认识任何具体动作，加动作只改固件。
 """
 

@@ -1,16 +1,18 @@
-/* 星火一号程序的配置。标“以 BSP 为准”的要对照星火原理图、用户手册和 msh 里 list_device 的输出改。 */
+/* 星火一号程序的配置。引脚和总线都已对照星火原理图和官方例程（sdk-bsp-stm32f407-spark）。 */
 #ifndef APP_CONFIG_H
 #define APP_CONFIG_H
 
-/* 和 ESP32 相连的串口：选引到排针的空闲 USART，避开调试串口和板载 Wi-Fi 模块用的那路（以原理图为准） */
-#define SPARK_UART_NAME "uart2"
+/*
+ * 和 ESP32 之间走 MQTT（spark_proto.h）：板载 RW007 连 Wi-Fi，再连局域网里的 broker。
+ * Wi-Fi 名、密码和 broker 地址、账号在 secrets.h（不进 git），照 secrets.example.h 建一份。
+ */
+#define MQTT_KEEPALIVE_S 10  /* 星火断电后 broker 大约 1.5 倍这么久发遗嘱 "offline" */
+#define MQTT_BUF_SIZE    512 /* 收发缓冲，消息都不到 200 字节 */
 
-/* 传感器设备名（以 BSP 为准）。找不到的设备对应字段一直是 0，不影响其它功能 */
-#define SENSOR_DEV_TEMP  "temp_aht"
-#define SENSOR_DEV_HUMI  "humi_aht"
-#define SENSOR_DEV_LIGHT "li_ap321"
-#define SENSOR_DEV_PROX  "pr_ap321"
-#define SENSOR_DEV_ACCE  "acce_icm"
+/* 板载传感器挂的 I2C 总线（官方例程 03_driver_*）。初始化失败的传感器对应字段一直是 0，不影响其它功能 */
+#define SENSOR_I2C_AHT10    "i2c3"
+#define SENSOR_I2C_AP3216C  "i2c2"
+#define SENSOR_I2C_ICM20608 "i2c2"
 
 #define SENSOR_PERIOD_MS 1000
 

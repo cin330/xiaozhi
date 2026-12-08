@@ -1,0 +1,12 @@
+# 十二的本地备用模型：在 qwen3.5:9b 上只改运行参数，权重共用，不多占硬盘。
+# 建模型（在 robot-server/ 目录下）：ollama pull qwen3.5:9b && ollama create shier -f ollama/Modelfile
+FROM qwen3.5:9b
+
+# 默认 4096 太紧：提示词 + 5 个工具 + 12 轮历史就用掉一半多，超了 Ollama 会悄悄截掉前面。
+# 这个模型只有 8 层全注意力，上下文翻倍只多占一百多 MB 显存
+PARAMETER num_ctx 8192
+
+# 非思考模式的采样参数（思考由请求里的 reasoning_effort: none 关掉；温度由请求传，以 config.yaml 为准）
+PARAMETER top_p 0.8
+PARAMETER top_k 20
+PARAMETER presence_penalty 1.5

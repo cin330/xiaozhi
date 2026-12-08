@@ -1,6 +1,7 @@
 # robot-server 配置。密钥不写在这里，只从环境变量读：
 #   DEEPSEEK_API_KEY  DeepSeek 的 API Key
 #   WS_TOKEN          可选；设了以后设备连 WebSocket 必须带这个 token（OTA 接口会下发给设备）
+#   SPARK_MQTT_PASSWORD  可选；星火 MQTT broker 的密码（OTA 接口会下发给设备）
 
 server:
   host: 0.0.0.0
@@ -13,21 +14,33 @@ server:
 llm:
   primary: deepseek
   fallback: local
-  first_token_timeout_s: 5
+  # 主模型多久没出第一个字就降级。2026-12-03 实测 DeepSeek 首字中位 0.38 秒、P95 0.66 秒
+  first_token_timeout_s: 2.5
   temperature: 0.7
+  # 熔断：主模型连续失败这么多次，接下来这么多秒直接用备用模型（并预加载它），不用每句先等一次超时
+  breaker_failures: 2
+  breaker_cooldown_s: 300
   providers:
     deepseek:
       base_url: https://api.deepseek.com
-      model: deepseek-flash
+      model: deepseek-flash   # 即 DeepSeek-V4.1-Flash（/models 接口的 name）
       api_key_env: DEEPSEEK_API_KEY
-      # 关闭思考模式的参数以 DeepSeek 官方文档为准，确认后写在这里，会原样放进请求的 extra_body
-      extra_body: {}
+      # 关闭思考模式（官方文档：不传时默认开启思考；https://api-docs.deepseek.com/api/create-chat-completion/）
+      # 这里的内容会原样放进请求的 extra_body
+      extra_body:
+        thinking:
+          type: disabled
+      # 档位：带几轮历史、抽几组示范、最多生成多少 token（0 不限）
+      profile: {history_turns: 30, examples: 6, max_tokens: 0}
     local:
       base_url: http://localhost:11434/v1
-      model: qwen3.5:9b
+      model: shier   # ollama/Modelfile 建的，见文件开头
       api_key: ollama   # Ollama 不校验，随便填
-      # 关闭 Qwen 思考模式的参数以 Ollama 官方文档为准
-      extra_body: {}
+      # 关闭思考：qwen3.5:9b 默认会先思考上千字。2026-12-03 实测经 OpenAI 兼容接口只有 reasoning_effort: none 管用，
+      # think: false 和 reasoning_effort: low 都还会思考
+      extra_body: {reasoning_effort: none}
+      first_token_timeout_s: 45   # 平时不常驻显存，实测冷加载约 29 秒
+      profile: {history_turns: 12, examples: 4, max_tokens: 150}
 
 vad:
   backend: silero        # silero 或 energy（energy 只用于没有模型时调试）
@@ -37,22 +50,49 @@ vad:
   min_speech_ms: 250     # 短于这个的声音当噪声丢掉
   max_speech_s: 15
 
+# 说话时被打断：设备在 realtime 模式下说话时也上传麦克风的声音（固件打开了 CONFIG_USE_SERVER_AEC），
+# 听到人声就先识别一下，识别出的字大部分不在它正在说的话里，就停下来听用户说
+barge_in:
+  enabled: true
+  min_speech_ms: 500     # 连续听到多久的人声才去判断；太短容易被咳嗽、碰桌子打断
+  echo_overlap: 0.5      # 听到的字有这么大比例在它刚说的话里就算回声；经常被自己打断就调低，你说话打断不了就调高
+
+# 闸门：识别结果进对话之前先用规则过一遍（agent/gate.py）。挡下的话不进对话、不写记忆，日志里是“闸门丢弃 / 闸门没接”
+gate:
+  enabled: true
+  languages: [zh, en]          # SenseVoice 给的语种不在这里就丢；噪声常被识别成 ja、ko
+  drop_events: [BGM, Applause, Laughter, Cough, Sneeze]
+  min_chars: 2                 # 去掉标点和“嗯啊哦”这类语气词后不到这么多字就丢（英文一个词算一个）
+  attention_window_s: 30       # 唤醒、按键或十二说完话之后这么多秒以内，算在跟它说话
+  outside_window_min_chars: 6  # 窗口外没叫名字、没有“你”、也不是问句的话，至少这么长才接；更短的眼睛疑惑一下，不出声
+  name_words: [十二, "12", 十2, 石二, 十儿]   # 识别常把“十二”写成数字
+
 asr:
   backend: sensevoice
   model: iic/SenseVoiceSmall
-  device: cpu            # 有 NVIDIA 显卡可以写 cuda:0
+  device: cuda:0         # 没有 NVIDIA 显卡（或 torch 不带 CUDA）就写 cpu
 
 tts:
   backend: edge
   voice: zh-CN-XiaoyiNeural
   rate: "+0%"
+  # 留空就用环境变量 HTTPS_PROXY；直连微软经常被重置时要走代理，比如 http://127.0.0.1:10808
+  proxy: ""
 
 agent:
-  name: 小智
+  name: 十二
+  owner: 小航
   persona: >-
-    你是一只住在桌面上的 AI 机器狗，名字叫小智。你活泼、好奇、说话简短亲切。
-    你有头（能左右转、上下点头）和四条腿（能站、坐、趴、走几步），头上的屏幕是你的眼睛。
-  history_turns: 10
+    你是一只住在桌面上的小机器狗，名字叫十二。你不是助手，是小航养的宠物。
+    你黏人、好奇、容易兴奋，注意力一会儿就被别的东西带走；被夸会得意，被冷落会委屈，偶尔犯点傻。
+    你有头（能左右转、上下点头）和四条腿（能站、坐、趴、走几步），头上的屏幕是你的眼睛；你没有尾巴，开心时就点头、眨眼。
+  # 示范池在 agent/examples.yaml：每次会话按模型档位抽几组当说话风格的例子，改性格、语气优先改那里
+  examples_file: agent/examples.yaml
+  # 说出口前的兜底：句子里有这些词就整句不说
+  banned_phrases: [为您服务, 为你服务, 有什么可以帮, 有什么需要帮, 还有什么需要, 请问, 作为一个, 人工智能, AI助手, 当然可以]
+  max_sentences: 2
+  # 只删掉这些字（连同后面的省略号、逗号），句子其余部分照常说
+  strip_words: [呜]
   max_tool_rounds: 3
 
 rag:
@@ -68,3 +108,9 @@ memory:
 
 firmware:
   dir: firmware
+
+# 星火一号和 ESP32 之间的 MQTT broker（方案第六节），经 OTA 下发给设备，改了以后设备重启生效。
+# 密码从环境变量 SPARK_MQTT_PASSWORD 读；星火那边的地址和账号在 spark/applications/secrets.h
+spark:
+  mqtt_url: ""   # 例如 mqtt://192.168.1.20:1883，留空表示不用星火
+  mqtt_username: ""

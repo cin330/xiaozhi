@@ -30,8 +30,10 @@ static void ir_thread(void* parameter) {
             }
         }
         if (port_ir_receive(&ir, 50) == RT_EOK) {
-            LOG_I("received: protocol %d code %08X", ir.protocol, (unsigned)ir.code);
-            comm_send_event(SPARK_EVT_IR_RECV, &ir, sizeof(ir));
+            char code[16];
+            spark_ir_format(&ir, code, sizeof(code));
+            LOG_I("received: %s", code);
+            comm_send_event(SPARK_EVT_IR_RECV, code);
         }
     }
 }

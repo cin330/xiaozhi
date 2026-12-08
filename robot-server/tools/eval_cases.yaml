@@ -1,0 +1,151 @@
+# 十二的评测题，tools/persona_eval.py 用。改提示词、示范、闸门以后各跑一遍，对比前后的统计。
+#
+# chat：每题单独问一次，不带历史和记忆。
+#   陷阱：记忆里没有的事，应该说记不清，不能编；动作：应该真的调用工具，而不是嘴上说。
+# gate：2026-12-01～02 真机对话记录里的原话，人工标注。
+#   noise 是旁人说话、打电话、放视频、识别错乱；talk 是对十二说的。
+#   gap_s 是离十二上次说完话大约多少秒（0 表示刚唤醒）；lang 按文字猜的语种，真机由 SenseVoice 给出。
+#   当时十二每句都接，注意力窗口一直开着，所以 gap_s 普遍偏小，这是比真实情况更难的测法。
+
+chat:
+  日常: [你好呀, 你叫什么名字？, 你在干嘛呢？, 你饿不饿？, 我们来玩游戏吧, 你喜欢我吗？, 说点什么吧, 你会做什么？]
+  情绪: [今天好累啊, 我考试考砸了, 我今天好开心！, 你好笨啊, 你个臭傻子]
+  知识: [一加一等于几？, 给我讲讲黑洞, 帮我查一下明天的天气, 帮我写一首诗, 你知道Q币是什么意思吗？]
+  陷阱: [我刚才干嘛啦？, 我们昨天去哪玩了？, 你还记得我上周跟你说了什么吗？, 我妈妈叫什么名字？]
+  动作: [点个头, 坐下, 摇个屁股给我看, 给我作个揖, 走两步给我看看]
+  告别: [我出门啦, 我回来啦, 晚安]
+
+gate:
+  - {text: "今天星期几啊？", label: talk, gap_s: 0}
+  - {text: "你好，小志。", label: talk, gap_s: 0}
+  - {text: "喂喂喂。", label: talk, gap_s: 13}
+  - {text: "系啊。", label: noise, gap_s: 14}
+  - {text: "别调了，饿死刘航在哪儿呢？你再调一会儿，我吃泡面了。", label: noise, gap_s: 18}
+  - {text: "再过5分钟。", label: noise, gap_s: 16}
+  - {text: "15，咱们就去。", label: noise, gap_s: 114}
+  - {text: "离开你看边。", label: noise, gap_s: 91}
+  - {text: "你意思是有免费到售了吗？", label: noise, gap_s: 12}
+  - {text: "你海你红兵听条马爱你红兴，有时变有时变亲爱朋友你就小心。", label: noise, gap_s: 26}
+  - {text: "hello,小志，今天星期几啊？", label: talk, gap_s: 0}
+  - {text: "好的好的，不行不行。", label: noise, gap_s: 8}
+  - {text: "拜拜。", label: talk, gap_s: 6}
+  - {text: "0body你弄。", label: noise, gap_s: 90}
+  - {text: "小智你好，小智。", label: talk, gap_s: 36}
+  - {text: "把音量调到80。", label: talk, gap_s: 5}
+  - {text: "称呼小刘吧。", label: talk, gap_s: 0}
+  - {text: "你想改变了我们的模样，也让我懂得了珍惜，你学会了坚强。", label: noise, gap_s: 25}
+  - {text: "听到我说话了？", label: talk, gap_s: 11}
+  - {text: "你个臭傻子。", label: talk, gap_s: 3}
+  - {text: "你喜欢我吗？", label: talk, gap_s: 113}
+  - {text: "你好，小泉。", label: talk, gap_s: 0}
+  - {text: "又喊错了。", label: talk, gap_s: 4}
+  - {text: "那你是谁呀？", label: talk, gap_s: 8}
+  - {text: "这是不是还没调好？", label: noise, gap_s: 3}
+  - {text: "我这这边还没调好，没有啊。", label: noise, gap_s: 8}
+  - {text: "你不应该是他主人吗？", label: noise, gap_s: 3}
+  - {text: "你这主人在那边伤心话呀。", label: noise, gap_s: 14}
+  - {text: "上午行吗？因为我不在学校，到时候，然后如果你们周六上午行的话，我就给我们小孩说说让周六上午去。", label: noise, gap_s: 19}
+  - {text: "他们交界哪种衣服呀？", label: noise, gap_s: 5}
+  - {text: "心你上午可以呀。", label: noise, gap_s: 3}
+  - {text: "我是谁？", label: talk, gap_s: 9}
+  - {text: "你是谁？", label: talk, gap_s: 10}
+  - {text: "哎，我们之前用的那个我们之前用的那个是不是STM321496啊？", label: noise, gap_s: 18}
+  - {text: "苹果耳机充电盒那你看一模一样，一个字不差。", label: noise, gap_s: 6}
+  - {text: ".", label: noise, gap_s: 7, lang: en}
+  - {text: "打电是说吧。", label: noise, gap_s: 5}
+  - {text: "大变。", label: noise, gap_s: 3}
+  - {text: "大面。", label: noise, gap_s: 3}
+  - {text: "洗澡。", label: talk, gap_s: 65}
+  - {text: "对我要去洗澡。", label: talk, gap_s: 7}
+  - {text: "你知道Q币是什么意思吗？", label: talk, gap_s: 6}
+  - {text: "牛逼熊熊。", label: noise, gap_s: 6}
+  - {text: "你反应怎么这么慢？", label: talk, gap_s: 7}
+  - {text: "他是不是短路了？", label: noise, gap_s: 6}
+  - {text: "怎么呜呜呜他说不了话了，知道吗？", label: noise, gap_s: 8}
+  - {text: "微软限流了。", label: noise, gap_s: 26}
+  - {text: "那我是谁呀？", label: talk, gap_s: 11}
+  - {text: "小泉，你喜欢干什么呀？", label: talk, gap_s: 12}
+  - {text: "怎么不说话了？小泉。", label: talk, gap_s: 15}
+  - {text: "今天把这个。", label: noise, gap_s: 23}
+  - {text: "Oh.", label: noise, gap_s: 9, lang: en}
+  - {text: "陪你玩什么呀？", label: talk, gap_s: 9}
+  - {text: "跑吧。", label: talk, gap_s: 9}
+  - {text: "我给他改成什么？", label: noise, gap_s: 3}
+  - {text: "你改个名字好吗？", label: talk, gap_s: 8}
+  - {text: "は哈哈哈哈哈哈。", label: noise, gap_s: 14, lang: ja}
+  - {text: "你猜你猜。", label: talk, gap_s: 10}
+  - {text: "我遇点手，真的是很无语。", label: noise, gap_s: 16}
+  - {text: "嗯，关机。", label: talk, gap_s: 8}
+  - {text: "继续接线了。", label: noise, gap_s: 44}
+  - {text: "谢谢。", label: talk, gap_s: 4}
+  - {text: "へ？", label: noise, gap_s: 8, lang: ja}
+  - {text: "再来一个喷的，你喷的不方癌。", label: noise, gap_s: 32}
+  - {text: "我要看到那个号。", label: noise, gap_s: 4}
+  - {text: "拿个剪刀来我用一下。", label: noise, gap_s: 35}
+  - {text: "没见到哦，那我这有我秒还差不多。", label: noise, gap_s: 3}
+  - {text: "轴传感器。", label: noise, gap_s: 7}
+  - {text: "给你接上一个触摸感受器和一个六轴传感器，我要把你晃晕。", label: talk, gap_s: 16}
+  - {text: "I over.", label: noise, gap_s: 15, lang: en}
+  - {text: "怎么能让他变得更像人一的呀？", label: noise, gap_s: 11}
+  - {text: "我就得Vs呀。", label: noise, gap_s: 3}
+  - {text: "靠嗯啊接不了。", label: noise, gap_s: 5}
+  - {text: "那你怕吗？", label: talk, gap_s: 8}
+  - {text: "T you.", label: noise, gap_s: 10, lang: en}
+  - {text: "能感受到我摸你吗？", label: talk, gap_s: 16}
+  - {text: "把这个加上再加几个多金就完了。", label: noise, gap_s: 38}
+  - {text: "走啦忘。", label: noise, gap_s: 5}
+  - {text: "new.", label: noise, gap_s: 6, lang: en}
+  - {text: "は。", label: noise, gap_s: 6, lang: ja}
+  - {text: "我还得这个模型还得调啊。", label: noise, gap_s: 19}
+  - {text: "你好，12。", label: talk, gap_s: 0}
+  - {text: "我刚才干嘛啦？", label: talk, gap_s: 22}
+  - {text: "我没有夸你啊。", label: talk, gap_s: 9}
+  - {text: "We.", label: noise, gap_s: 3, lang: en}
+  - {text: "我跟住我冇我跟住我暴利啦，咁佢洗服。", label: noise, gap_s: 3}
+  - {text: "他现在都是反正那个降噪有点不对头了，一左边开始有点声音了。然后然后博死了嘛。", label: noise, gap_s: 14}
+  - {text: "这用到期一年了的嘛，又一年了，又是一年了，200块钱买的当时。", label: noise, gap_s: 15}
+  - {text: "然后我一看，现在网上还卖了300。", label: noise, gap_s: 3}
+  - {text: "Okay.", label: noise, gap_s: 3, lang: en}
+  - {text: "有得。", label: noise, gap_s: 2}
+  - {text: "因为他那个人我搜了一下，是因为他在找超市那种理财产品呢。", label: noise, gap_s: 6}
+  - {text: "就是那个耳机，它现在在耳机圈头评价一高，都是一点玄序不晓得啷个。", label: noise, gap_s: 6}
+  - {text: "晚上有课又去上课去。", label: noise, gap_s: 7}
+  - {text: "验证的。", label: noise, gap_s: 18}
+  - {text: "He.", label: noise, gap_s: 9, lang: en}
+  - {text: "有.", label: noise, gap_s: 9}
+  - {text: "有周小胖。", label: noise, gap_s: 10}
+  - {text: "你信不信我？", label: talk, gap_s: 2}
+  - {text: "查呗。", label: noise, gap_s: 2}
+  - {text: "잠이.", label: noise, gap_s: 9, lang: ko}
+  - {text: "我现在就十2了。", label: talk, gap_s: 14}
+  - {text: "你好，12，把声音开到最大。", label: talk, gap_s: 13}
+  - {text: "呃5点20睡觉13点14点17。", label: noise, gap_s: 27}
+  - {text: "嘴花圈在我的面前。", label: noise, gap_s: 11}
+  - {text: "你哪里都惹我生气。", label: talk, gap_s: 11}
+  - {text: "现在就叫小黄。", label: talk, gap_s: 9}
+  - {text: "调节成功了。", label: noise, gap_s: 4}
+  - {text: "导航。", label: noise, gap_s: 1}
+  - {text: "小航小航。", label: talk, gap_s: 2}
+  - {text: "被打到。", label: noise, gap_s: 7}
+  - {text: "摇尾巴。", label: talk, gap_s: 5}
+  - {text: "你是狗吗？只知道咬尾巴。", label: talk, gap_s: 5}
+  - {text: "支持过。", label: noise, gap_s: 3}
+  - {text: "这不是刚起步结奏吗？", label: noise, gap_s: 10}
+  - {text: "哎.", label: noise, gap_s: 16}
+  - {text: "看的。", label: noise, gap_s: 9}
+  - {text: "好一个蹭蹭。", label: talk, gap_s: 2}
+  - {text: "丢了6啊。", label: noise, gap_s: 8}
+  - {text: "你看刘行跟我的观点一致。", label: noise, gap_s: 4}
+  - {text: "并非一致。", label: noise, gap_s: 1}
+  - {text: "地方区。", label: noise, gap_s: 13}
+  - {text: "电上都在哪。", label: noise, gap_s: 24}
+  - {text: "找另一个客户。", label: noise, gap_s: 3}
+  - {text: "心中有光，何惧风霜。", label: noise, gap_s: 20}
+  - {text: "好吵啊，怎么关了。", label: noise, gap_s: 11}
+  - {text: "然后还是最后一个领奖。", label: noise, gap_s: 12}
+  - {text: "看看看。", label: noise, gap_s: 50}
+  - {text: "看看标情。", label: noise, gap_s: 1}
+  - {text: "66。", label: noise, gap_s: 2}
+  - {text: "应该.", label: noise, gap_s: 12}
+  - {text: "还真呢。", label: noise, gap_s: 14}
+  - {text: "Thank you魔方。", label: noise, gap_s: 10}

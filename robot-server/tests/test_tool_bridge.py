@@ -24,7 +24,7 @@ class FakeDevice:
 
 
 def test_openai_name_mapping():
-    assert to_openai_name("self.robot.turn_head") == "self_robot_turn_head"
+    assert to_openai_name("self.robot.play_action") == "self_robot_play_action"
 
 
 async def test_bridge_converts_and_calls():

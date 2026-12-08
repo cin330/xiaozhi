@@ -136,6 +136,7 @@ def test_conversation_body_events(config):
             events = run_until_tts_stop(ws)
 
     assert any(isinstance(e, dict) and e.get("type") == "stt" for e in events)
-    system = llm.requests[1][0][0]["content"]
-    assert "用户在摸你的头" in system and "你被用户拿起来了" in system
+    current = llm.requests[1][0][-1]["content"]  # 身体感觉在最后一条用户消息的【此刻】里
+    assert "用户在摸你的头" in current and "你被用户拿起来了" in current
+    assert current.endswith("【听到】你喜欢这样吗")
     assert len(llm.requests) == 2  # head_pat 和未知事件都没有引起额外的发言

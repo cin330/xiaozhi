@@ -40,17 +40,18 @@ def _int(name: str, lo: int, hi: int, default: int | None = None) -> dict:
 # 和固件 main/boards/robot-dog/robot_tools.cc 里给大模型看的工具一致
 FAKE_TOOLS = [
     {
-        "name": "self.robot.turn_head",
-        "description": "转头、抬头或低头。yaw 正值向机器狗自己的左边转；pitch 正值低头。speed 越大越快。",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"yaw": _int("yaw", -60, 60, 0), "pitch": _int("pitch", -25, 25, 0),
-                           "speed": _int("speed", 1, 100, 50)},
-        },
-    },
-    {
         "name": "self.robot.play_action",
-        "description": "做一个预设动作。name 可选：stand, sit, lie_down, stretch, wave, sway, nod, shake_head, look_around。",
+        "description": "做一个预设动作，用身体表达情绪。name 可选：stand 站好（也用来立刻停下所有动作）；"
+                       "sit 后腿往后撑、屁股沉下去（坐下）；lie_down 四条腿往外撑开、整个身子压低（趴下）；"
+                       "nod 身子前端点两下（点头：同意、听懂了）；shake_head 左右扭身子（摇头：不要、否定）；"
+                       "look_around 慢慢左右扭身子（张望：好奇）；wave 身子后仰、抬左前腿招手（打招呼、再见）；"
+                       "wag 摇屁股（开心、被夸）；bounce 四条腿快速张开收拢、身子上下颠（兴奋、欢迎）；"
+                       "bow 前端压低、屁股翘着摇两下（邀你玩：想玩、调皮）；paw 身子后仰、右前腿刨地（着急、等不及）；"
+                       "beg 身子后仰、左右前腿轮流抬起来作揖（拜托、撒娇）；push_up 前端压低再撑起来三次（炫耀、逞强）；"
+                       "stretch 先前端压低、再后腿往后蹬（伸懒腰：刚睡醒、放松）；sway 身子左右轮流歪（得意、跟着节奏）；"
+                       "rock 身子前后轮流低下去，像摇摇马（无聊、自己玩）；shiver 发抖（冷、害怕）；"
+                       "doze 趴下、身子慢慢起伏（打盹：困了）。nod、shake_head、look_around、wag、shiver "
+                       "在当前姿势上做，坐着、趴着也能做；sit、lie_down、doze 做完保持那个姿势，其余做完回到站立。",
         "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
     },
     {

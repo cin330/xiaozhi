@@ -16,3 +16,6 @@ robot-server/data/
 robot-server/firmware/
 robot-server/*.egg-info/
 robot-server/reply.wav
+
+# 星火一号的 Wi-Fi 和 MQTT 密码
+spark/applications/secrets.h

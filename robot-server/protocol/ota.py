@@ -63,7 +63,15 @@ def build_router(config: Config) -> APIRouter:
         host = request.headers.get("host") or f"{request.url.hostname}:{config.server.port}"
         ws_url = config.server.public_ws_url or f"ws://{host}/xiaozhi/v1/"
         response = {
-            "websocket": {"url": ws_url, "token": config.server.ws_token},
+            # spark_* 是星火的 MQTT broker：小智把 websocket 段的每个键原样存进 NVS，板型代码从那里读。
+            # 没配也照发空串，设备上旧的配置会被清掉；NVS 键名最长 15 个字符
+            "websocket": {
+                "url": ws_url,
+                "token": config.server.ws_token,
+                "spark_broker": config.spark.mqtt_url,
+                "spark_user": config.spark.mqtt_username,
+                "spark_pass": config.spark.mqtt_password,
+            },
             "server_time": {
                 "timestamp": int(time.time() * 1000),
                 "timezone_offset": _timezone_offset_minutes(),

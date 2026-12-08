@@ -5,8 +5,9 @@ from typing import Any, AsyncIterator
 import pytest
 
 from agent.loop import Agent
+from asr.base import Transcript
 from audio.vad import VAD, EnergyModel
-from config import Config
+from config import Config, LLMProfile
 from llm.router import LLMRouter
 from memory.store import Memory
 from protocol.session import Services
@@ -16,8 +17,8 @@ class StubASR:
     def __init__(self, text: str = "点个头"):
         self.text = text
 
-    async def transcribe(self, pcm16k: bytes) -> str:
-        return self.text
+    async def transcribe(self, pcm16k: bytes) -> Transcript:
+        return Transcript(self.text)
 
 
 class StubTTS:
@@ -30,6 +31,8 @@ class ScriptedLLM:
 
     name = "scripted"
     available = True
+    profile = LLMProfile()
+    first_token_timeout_s = None
 
     def __init__(self, rounds: list[list[Any]]):
         self.rounds = list(rounds)

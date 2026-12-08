@@ -76,6 +76,7 @@ class VAD:
         self._silence_ms = 0.0
         self._speech_ms = 0.0
         self.heard_voice = False  # 这次监听里有没有听到过人声
+        self.segment = 0  # 每开始一段话加 1，用来区分“这段话”有没有判断过
 
     def reset(self) -> None:
         self._model.reset()
@@ -85,6 +86,21 @@ class VAD:
         self._speaking = False
         self._silence_ms = 0.0
         self._speech_ms = 0.0
+
+    @property
+    def in_speech(self) -> bool:
+        return self._speaking
+
+    @property
+    def speech_ms(self) -> float:
+        """当前这段话已经说了多久（没在说话时是 0）。"""
+        return self._speech_ms if self._speaking else 0.0
+
+    def partial(self) -> bytes:
+        """当前这段话到目前为止的 PCM，用来在说完之前先识别一下。"""
+        if not self._speaking or not self._speech:
+            return b""
+        return (np.clip(np.concatenate(self._speech), -1, 1) * 32767).astype(np.int16).tobytes()
 
     def feed(self, pcm: bytes) -> bytes | None:
         samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
@@ -104,6 +120,7 @@ class VAD:
                     self._speech = list(self._pre_roll)
                     self._speech_ms = 0.0
                     self._silence_ms = 0.0
+                    self.segment += 1
                 continue
 
             self._speech.append(chunk)
