@@ -15,7 +15,10 @@ robot-server/.venv/
 robot-server/data/
 robot-server/firmware/
 robot-server/*.egg-info/
-robot-server/reply.wav
+robot-server/*.wav
 
 # 星火一号的 Wi-Fi 和 MQTT 密码
 spark/applications/secrets.h
+
+# 编辑器的本机配置
+.vscode/

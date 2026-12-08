@@ -1,3 +1,4 @@
 [submodule "firmware"]
 	path = firmware
-	url = https://github.com/78/xiaozhi-esp32.git
+	url = https://github.com/cin330/xiaozhi-esp32.git
+	branch = robot-dog
